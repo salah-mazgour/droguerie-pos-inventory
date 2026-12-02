@@ -1,13 +1,13 @@
 # Droguerie POS & Inventory System
 
-Application web de point de vente (POS) et de gestion de stock pour droguerie, développée en **PHP**, **MySQL (PDO)**, **HTML/CSS** et **JavaScript**, exécutée sur un environnement local **XAMPP**.
+Application web de gestion de caisse (POS), de stock, d'achats et de tableau de bord conçue pour une droguerie (entretien de la maison, bricolage léger, peinture et quincaillerie courante).
 
 ## Fonctionnalités principales
 
-- **Caisse (`caisse.php`)** : scan ou saisie de code-barres, gestion du panier, ajout rapide d'un produit inconnu et validation des ventes (`valider_vente.php`) avec mise à jour automatique du stock et calcul du bénéfice.
-- **Tableau de bord (`dashboard.php`)** : suivi du chiffre d'affaires et du bénéfice (jour et mois), ainsi que des alertes de stock faible ou de rupture.
-- **Produits (`produits.php`)** : consultation du catalogue, recherche, ajout et suppression de produits.
-- **Entrées de stock (`achats.php`)** : enregistrement des arrivages (`ajouter_achat.php`) avec mise à jour automatique des quantités en stock et du prix d'achat.
+* **Tableau de bord (`dashboard.php`)** : suivi des ventes, des bénéfices, du stock et des alertes de stock faible[cite: 3, 5].
+* **Point de vente / Caisse (`caisse.php`, `valider_vente.php`, `scan_produit.php`)** : enregistrement des ventes et mise à jour automatique du stock[cite: 3, 5].
+* **Gestion des produits (`produits.php`, `ajouter_produit.php`)** : ajout et suivi des articles, prix d'achat, prix de vente, stock et seuils d'alerte[cite: 3, 5].
+* **Entrées de stock (`achats.php`, `ajouter_achat.php`)** : enregistrement des réapprovisionnements et mise à jour des quantités disponibles[cite: 3, 5].
 
 ## Structure du projet
 
@@ -17,8 +17,14 @@ droguerie/
 │   └── db.php
 ├── includes/
 │   └── layout.php
+├── screenshots/
+│   ├── achats.png
+│   ├── caisse.png
+│   ├── dashboard.png
+│   └── produits.png
 ├── wireframes/
 │   └── index.html
+├── .gitignore
 ├── achats.php
 ├── ajouter_achat.php
 ├── ajouter_produit.php
@@ -26,21 +32,6 @@ droguerie/
 ├── dashboard.php
 ├── database.sql
 ├── produits.php
+├── README.md
 ├── scan_produit.php
-├── valider_vente.php
-├── .gitignore
-└── README.md
-
-## Aperçu de l'application
-
-### Point de vente (Caisse)
-![Caisse POS](screenshots/caisse.png)
-
-### Tableau de bord
-![Tableau de bord](screenshots/dashboard.png)
-
-### Produits & Stock
-![Produits & Stock](screenshots/produits.png)
-
-### Entrées de stock
-![Entrées de stock](screenshots/achats.png)
+└── valider_vente.php

@@ -1,11 +1,12 @@
 <?php
-$host = "localhost";
+$host = "127.0.0.1";
+$port = "3307";
 $dbname = "droguerie_db";
 $username = "root";
-$password = "password";
+$password = "";
 $charset = "utf8mb4";
 
-$dsn = "mysql:host={$host};dbname={$dbname};charset={$charset}";
+$dsn = "mysql:host={$host};port={$port};dbname={$dbname};charset={$charset}";
 
 $options = [
     PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,

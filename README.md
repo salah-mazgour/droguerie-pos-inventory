@@ -30,3 +30,17 @@ droguerie/
 ├── valider_vente.php
 ├── .gitignore
 └── README.md
+
+## Aperçu de l'application
+
+### Point de vente (Caisse)
+![Caisse POS](screenshots/caisse.png)
+
+### Tableau de bord
+![Tableau de bord](screenshots/dashboard.png)
+
+### Produits & Stock
+![Produits & Stock](screenshots/produits.png)
+
+### Entrées de stock
+![Entrées de stock](screenshots/achats.png)

@@ -1,0 +1,14 @@
+# Fichiers système / éditeur
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
+
+# Archives temporaires
+*.zip
+*.rar
+*.7z
+
+# Fichiers sensibles ou locaux
+config/db.local.php
+*.log

@@ -1,0 +1,176 @@
+<?php
+require_once __DIR__ . "/config/db.php";
+require_once __DIR__ . "/includes/layout.php";
+
+$produits = $pdo->query(
+    "SELECT id, nom, code_barres, prix_achat_actuel, quantite_stock
+     FROM produits
+     ORDER BY nom ASC"
+)->fetchAll();
+
+$preselectId = isset($_GET["produit_id"]) ? (int) $_GET["produit_id"] : 0;
+
+renderHead("Entrées stock");
+renderNav("achats");
+?>
+<main class="shell">
+  <div class="ph">
+    <div>
+      <h1>Entrées de stock (Achats)</h1>
+      <p>Ajoutez les quantités reçues : le stock et le dernier prix d'achat sont mis à jour automatiquement.</p>
+    </div>
+  </div>
+
+  <p id="achatMessage" class="msg-bar" role="status">Ajoutez une ou plusieurs lignes puis enregistrez l'entrée de stock.</p>
+
+  <section class="card">
+    <div style="overflow-x:auto;">
+      <table>
+        <thead>
+          <tr>
+            <th>Produit</th>
+            <th>Quantité reçue</th>
+            <th>Prix d'achat unitaire (DH)</th>
+            <th class="num">Sous-total</th>
+            <th class="num">Action</th>
+          </tr>
+        </thead>
+        <tbody id="lignesBody"></tbody>
+      </table>
+    </div>
+
+    <div style="padding:12px 16px;border-top:1px solid var(--line);">
+      <button type="button" id="ajouterLigneBtn" class="btn ghost">+ Ajouter une ligne</button>
+    </div>
+
+    <div class="sefoot">
+      <div>
+        <span class="muted">Total de l'entrée de stock</span><br>
+        <strong><span id="totalAchat">0.00</span> DH</strong>
+      </div>
+      <button type="button" id="enregistrerAchatBtn" class="btn primary" style="height:48px;padding:0 24px;">
+        Enregistrer l'entrée de stock
+      </button>
+    </div>
+  </section>
+</main>
+
+<script>
+  const CATALOGUE = <?= json_encode($produits, JSON_UNESCAPED_UNICODE) ?>;
+  const PRESELECT_ID = <?= $preselectId ?>;
+
+  const lignesBody = document.getElementById("lignesBody");
+  const ajouterLigneBtn = document.getElementById("ajouterLigneBtn");
+  const enregistrerAchatBtn = document.getElementById("enregistrerAchatBtn");
+  const totalAchatEl = document.getElementById("totalAchat");
+  const achatMessageEl = document.getElementById("achatMessage");
+
+  let lignes = [];
+
+  function creerLigneInitiale(produitId = 0) {
+    const prod = CATALOGUE.find(p => Number(p.id) === Number(produitId)) || CATALOGUE[0];
+    if (!prod) return null;
+    return {
+      produit_id: Number(prod.id),
+      quantite: 1,
+      prix_achat_unitaire: parseFloat(prod.prix_achat_actuel) || 0
+    };
+  }
+
+  function renderLignes() {
+    if (CATALOGUE.length === 0) {
+      lignesBody.innerHTML = `<tr><td colspan="5"><div class="empty" style="margin:0">Ajoutez d'abord un produit dans l'onglet Produits.</div></td></tr>`;
+      totalAchatEl.textContent = "0.00";
+      return;
+    }
+
+    lignesBody.innerHTML = "";
+    let total = 0;
+
+    lignes.forEach((l, idx) => {
+      const sousTotal = (parseInt(l.quantite, 10) || 0) * (parseFloat(l.prix_achat_unitaire) || 0);
+      total += sousTotal;
+
+      const optionsHtml = CATALOGUE.map(p =>
+        `<option value="${p.id}" ${Number(p.id) === Number(l.produit_id) ? "selected" : ""}>${p.nom} (Stock: ${p.quantite_stock})</option>`
+      ).join("");
+
+      const tr = document.createElement("tr");
+      tr.innerHTML = `
+        <td><select class="inp" onchange="changerProduit(${idx}, this.value)">${optionsHtml}</select></td>
+        <td><input type="number" min="1" class="inp" style="max-width:120px" value="${l.quantite}" onchange="changerChamp(${idx}, 'quantite', this.value)"></td>
+        <td><input type="number" step="0.01" min="0" class="inp" style="max-width:140px" value="${l.prix_achat_unitaire}" onchange="changerChamp(${idx}, 'prix_achat_unitaire', this.value)"></td>
+        <td class="num"><strong>${sousTotal.toFixed(2)} DH</strong></td>
+        <td class="num"><button type="button" class="btn sm ghost" onclick="supprimerLigne(${idx})">Supprimer</button></td>
+      `;
+      lignesBody.appendChild(tr);
+    });
+
+    totalAchatEl.textContent = total.toFixed(2);
+  }
+
+  function changerProduit(idx, newId) {
+    const prod = CATALOGUE.find(p => Number(p.id) === Number(newId));
+    lignes[idx].produit_id = Number(newId);
+    if (prod) {
+      lignes[idx].prix_achat_unitaire = parseFloat(prod.prix_achat_actuel) || 0;
+    }
+    renderLignes();
+  }
+
+  function changerChamp(idx, champ, val) {
+    if (champ === "quantite") {
+      lignes[idx].quantite = Math.max(1, parseInt(val, 10) || 1);
+    } else {
+      lignes[idx].prix_achat_unitaire = Math.max(0, parseFloat(val) || 0);
+    }
+    renderLignes();
+  }
+
+  function supprimerLigne(idx) {
+    lignes.splice(idx, 1);
+    renderLignes();
+  }
+
+  ajouterLigneBtn.addEventListener("click", () => {
+    const nl = creerLigneInitiale();
+    if (nl) {
+      lignes.push(nl);
+      renderLignes();
+    }
+  });
+
+  enregistrerAchatBtn.addEventListener("click", async () => {
+    if (lignes.length === 0) {
+      achatMessageEl.textContent = "Ajoutez au moins une ligne d'achat.";
+      return;
+    }
+
+    try {
+      const res = await fetch("ajouter_achat.php", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ articles: lignes })
+      });
+      const data = await res.json();
+
+      if (!data.success) {
+        achatMessageEl.textContent = "Erreur : " + data.message;
+        return;
+      }
+
+      achatMessageEl.textContent = `Entrée de stock #${data.achat_id} enregistrée | Total : ${data.total_achat} DH`;
+      const premiereLigne = creerLigneInitiale();
+      lignes = premiereLigne ? [premiereLigne] : [];
+      renderLignes();
+    } catch (err) {
+      achatMessageEl.textContent = "Erreur de connexion au serveur.";
+    }
+  });
+
+  const initLine = creerLigneInitiale(PRESELECT_ID);
+  if (initLine) lignes.push(initLine);
+  renderLignes();
+</script>
+</body>
+</html>

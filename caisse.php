@@ -1,15 +1,15 @@
 <?php
-require_once __DIR__ . "/config/db.php";
-require_once __DIR__ . "/includes/layout.php";
+require_once __DIR__ . '/config/db.php';
+require_once __DIR__ . '/includes/layout.php';
 
-renderHead("Caisse");
-renderNav("caisse");
+renderHead('Caisse');
+renderNav('caisse');
 ?>
 <main class="shell">
   <div class="ph">
     <div>
       <h1>Caisse &amp; Scan Code-Barres</h1>
-      <p>Scannez un code-barres avec la douchette ou saisissez-le puis appuyez sur Entrée.</p>
+      <p>Scannez un code-barres avec la douchette ou saisissez-le puis appuyez sur Entrée (quantités décimales supportées, ex. 1.50 m ou kg).</p>
     </div>
   </div>
 
@@ -58,11 +58,11 @@ renderNav("caisse");
             </div>
             <div class="field">
               <label for="newPrixVente">Prix de vente (DH)</label>
-              <input type="number" step="0.01" min="0" id="newPrixVente" class="inp" required>
+              <input type="number" step="0.01" min="0.01" id="newPrixVente" class="inp" required>
             </div>
             <div class="field">
               <label for="newQuantite">Quantité initiale en stock</label>
-              <input type="number" min="1" id="newQuantite" class="inp" value="1" required>
+              <input type="number" step="0.01" min="0" id="newQuantite" class="inp" value="1" required>
             </div>
           </div>
           <div style="display:flex;gap:10px;flex-wrap:wrap">
@@ -74,7 +74,7 @@ renderNav("caisse");
     </section>
 
     <aside class="card summary">
-      <div class="row"><span>Articles</span><strong id="totalArticles">0</strong></div>
+      <div class="row"><span>Quantité totale</span><strong id="totalArticles">0.00</strong></div>
       <div class="total">
         <small>Total à payer</small>
         <strong><span id="totalPanier">0.00</span> DH</strong>
@@ -106,6 +106,15 @@ renderNav("caisse");
   const newQuantite = document.getElementById("newQuantite");
 
   let panier = [];
+
+  function arrondir2(val) {
+    return Math.round((Number(val) || 0) * 100) / 100;
+  }
+
+  function formaterQte(qte) {
+    const n = arrondir2(qte);
+    return Number.isInteger(n) ? String(n) : n.toFixed(2);
+  }
 
   form.addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -151,12 +160,12 @@ renderNav("caisse");
   function ajouterAuPanier(produit) {
     const existant = panier.find(item => Number(item.id) === Number(produit.id));
     if (existant) {
-      existant.quantite += 1;
+      existant.quantite = arrondir2(existant.quantite + 1);
     } else {
       panier.push({
         id: Number(produit.id),
         nom: produit.nom,
-        prix_vente: parseFloat(produit.prix_vente),
+        prix_vente: arrondir2(produit.prix_vente),
         quantite: 1
       });
     }
@@ -165,9 +174,21 @@ renderNav("caisse");
   function modifierQuantite(id, delta) {
     const item = panier.find(p => Number(p.id) === Number(id));
     if (!item) return;
-    item.quantite += delta;
+    item.quantite = arrondir2(item.quantite + delta);
     if (item.quantite <= 0) {
       panier = panier.filter(p => Number(p.id) !== Number(id));
+    }
+    afficherPanier();
+  }
+
+  function definirQuantite(id, valeur) {
+    const item = panier.find(p => Number(p.id) === Number(id));
+    if (!item) return;
+    const qte = arrondir2(valeur);
+    if (qte <= 0) {
+      panier = panier.filter(p => Number(p.id) !== Number(id));
+    } else {
+      item.quantite = qte;
     }
     afficherPanier();
   }
@@ -185,27 +206,30 @@ renderNav("caisse");
     panierBody.innerHTML = "";
 
     panier.forEach(item => {
-      const sousTotal = item.prix_vente * item.quantite;
-      total += sousTotal;
-      nbArticles += item.quantite;
+      const sousTotal = arrondir2(item.prix_vente * item.quantite);
+      total = arrondir2(total + sousTotal);
+      nbArticles = arrondir2(nbArticles + item.quantite);
 
       const tr = document.createElement("tr");
       tr.innerHTML = `
         <td><strong>${item.nom}</strong></td>
         <td class="num">${item.prix_vente.toFixed(2)} DH</td>
         <td>
-          <button type="button" class="btn sm ghost" onclick="modifierQuantite(${item.id}, -1)">−</button>
-          <strong style="margin:0 8px;">${item.quantite}</strong>
-          <button type="button" class="btn sm ghost" onclick="modifierQuantite(${item.id}, 1)">+</button>
+          <div style="display:inline-flex;align-items:center;gap:4px;">
+            <button type="button" class="btn sm ghost" onclick="modifierQuantite(${item.id}, -1)">−</button>
+            <input type="number" step="0.01" min="0.01" class="inp" style="width:84px;height:32px;padding:0 6px;text-align:center;"
+                   value="${item.quantite}" onchange="definirQuantite(${item.id}, this.value)">
+            <button type="button" class="btn sm ghost" onclick="modifierQuantite(${item.id}, 1)">+</button>
+          </div>
         </td>
         <td class="num"><strong>${sousTotal.toFixed(2)} DH</strong></td>
-        <td class="num"><button type="button" class="btn sm ghost" onclick="modifierQuantite(${item.id}, -${item.quantite})">Retirer</button></td>
+        <td class="num"><button type="button" class="btn sm ghost" onclick="definirQuantite(${item.id}, 0)">Retirer</button></td>
       `;
       panierBody.appendChild(tr);
     });
 
     totalPanierEl.textContent = total.toFixed(2);
-    totalArticlesEl.textContent = String(nbArticles);
+    totalArticlesEl.textContent = formaterQte(nbArticles);
   }
 
   viderBtn.addEventListener("click", () => {
@@ -228,7 +252,7 @@ renderNav("caisse");
       nom: newNom.value.trim(),
       prix_achat_actuel: parseFloat(newPrixAchat.value),
       prix_vente: parseFloat(newPrixVente.value),
-      quantite_stock: parseInt(newQuantite.value, 10)
+      quantite_stock: parseFloat(newQuantite.value)
     };
 
     try {
@@ -276,7 +300,7 @@ renderNav("caisse");
 
       panier = [];
       afficherPanier();
-      messageEl.textContent = `Vente #${data.vente_id} validée | Total : ${data.total_vente} DH | Bénéfice : ${data.benefice_total} DH`;
+      messageEl.innerHTML = `Vente #${data.vente_id} validée | Total : ${Number(data.total_vente).toFixed(2)} DH | Bénéfice : ${Number(data.benefice_total).toFixed(2)} DH — <a href="ticket.php?id=${data.vente_id}" class="btn sm" style="margin-left:8px;">Imprimer le ticket</a>`;
       codeInput.focus();
     } catch (err) {
       messageEl.textContent = "Erreur de connexion au serveur.";

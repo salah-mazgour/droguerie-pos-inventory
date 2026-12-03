@@ -1,73 +1,91 @@
 <?php
-require_once __DIR__ . "/config/db.php";
-require_once __DIR__ . "/includes/layout.php";
+require_once __DIR__ . '/config/db.php';
+require_once __DIR__ . '/includes/layout.php';
 
-$feedback = "";
-$error = "";
+$feedback = '';
+$error = '';
+
+function formatQuantite(float $qte): string
+{
+    $arrondi = round($qte, 2);
+    return fmod($arrondi, 1.0) === 0.0
+        ? (string) (int) $arrondi
+        : number_format($arrondi, 2, '.', '');
+}
 
 // Ajout manuel d'un produit
-if ($_SERVER["REQUEST_METHOD"] === "POST" && ($_POST["action"] ?? "") === "create") {
-    $codeBarres = trim($_POST["code_barres"] ?? "");
-    $nom = trim($_POST["nom"] ?? "");
-    $prixAchat = (float) ($_POST["prix_achat_actuel"] ?? -1);
-    $prixVente = (float) ($_POST["prix_vente"] ?? -1);
-    $quantiteStock = (int) ($_POST["quantite_stock"] ?? -1);
-    $seuilAlerte = max(0, (int) ($_POST["seuil_alerte"] ?? 5));
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'create') {
+    $codeBarres = trim((string) ($_POST['code_barres'] ?? ''));
+    $nom = trim((string) ($_POST['nom'] ?? ''));
+    $prixAchat = isset($_POST['prix_achat_actuel']) && is_numeric($_POST['prix_achat_actuel'])
+        ? round((float) $_POST['prix_achat_actuel'], 2)
+        : -1.0;
+    $prixVente = isset($_POST['prix_vente']) && is_numeric($_POST['prix_vente'])
+        ? round((float) $_POST['prix_vente'], 2)
+        : -1.0;
+    $quantiteStock = isset($_POST['quantite_stock']) && is_numeric($_POST['quantite_stock'])
+        ? round((float) $_POST['quantite_stock'], 2)
+        : -1.0;
+    $seuilAlerte = isset($_POST['seuil_alerte']) && is_numeric($_POST['seuil_alerte'])
+        ? max(0.0, round((float) $_POST['seuil_alerte'], 2))
+        : 5.0;
 
-    if ($nom === "" || $prixAchat < 0 || $prixVente < 0 || $quantiteStock < 0) {
-        $error = "Veuillez renseigner un nom valide et des montants/quantités positifs.";
+    if ($nom === '' || $prixAchat < 0 || $prixVente < 0 || $quantiteStock < 0) {
+        $error = 'Veuillez renseigner un nom valide et des montants/quantités positifs ou nuls.';
     } else {
         try {
             $stmt = $pdo->prepare(
-                "INSERT INTO produits (code_barres, nom, prix_achat_actuel, prix_vente, quantite_stock, seuil_alerte)
-                 VALUES (:code_barres, :nom, :prix_achat, :prix_vente, :quantite_stock, :seuil_alerte)"
+                'INSERT INTO produits (code_barres, nom, prix_achat_actuel, prix_vente, quantite_stock, seuil_alerte)
+                 VALUES (:code_barres, :nom, :prix_achat, :prix_vente, :quantite_stock, :seuil_alerte)'
             );
             $stmt->execute([
-                ":code_barres" => $codeBarres !== "" ? $codeBarres : null,
-                ":nom" => $nom,
-                ":prix_achat" => $prixAchat,
-                ":prix_vente" => $prixVente,
-                ":quantite_stock" => $quantiteStock,
-                ":seuil_alerte" => $seuilAlerte,
+                ':code_barres'    => $codeBarres !== '' ? $codeBarres : null,
+                ':nom'            => $nom,
+                ':prix_achat'     => $prixAchat,
+                ':prix_vente'     => $prixVente,
+                ':quantite_stock' => $quantiteStock,
+                ':seuil_alerte'   => $seuilAlerte,
             ]);
-            $feedback = "Produit ajouté : " . $nom;
+            $feedback = 'Produit ajouté : ' . $nom;
         } catch (PDOException $e) {
+            error_log('Erreur création produit : ' . $e->getMessage());
             $error = "Erreur lors de l'ajout (vérifiez l'unicité du code-barres).";
         }
     }
 }
 
 // Suppression d'un produit
-if ($_SERVER["REQUEST_METHOD"] === "POST" && ($_POST["action"] ?? "") === "delete") {
-    $id = (int) ($_POST["id"] ?? 0);
-    if ($id > 0) {
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['action'] ?? '') === 'delete') {
+    $id = filter_var($_POST['id'] ?? 0, FILTER_VALIDATE_INT);
+    if ($id !== false && $id > 0) {
         try {
-            $stmt = $pdo->prepare("DELETE FROM produits WHERE id = :id");
-            $stmt->execute([":id" => $id]);
-            $feedback = "Produit supprimé.";
+            $stmt = $pdo->prepare('DELETE FROM produits WHERE id = :id');
+            $stmt->execute([':id' => $id]);
+            $feedback = 'Produit supprimé.';
         } catch (PDOException $e) {
-            $error = "Impossible de supprimer ce produit (il est peut-être lié à des ventes ou achats).";
+            error_log('Erreur suppression produit : ' . $e->getMessage());
+            $error = 'Impossible de supprimer ce produit (il est lié à des ventes ou des achats).';
         }
     }
 }
 
-$q = trim($_GET["q"] ?? "");
-$sql = "SELECT id, code_barres, nom, prix_achat_actuel, prix_vente, quantite_stock, seuil_alerte
-        FROM produits";
+$q = trim((string) ($_GET['q'] ?? ''));
+$sql = 'SELECT id, code_barres, nom, prix_achat_actuel, prix_vente, quantite_stock, seuil_alerte
+        FROM produits';
 $params = [];
 
-if ($q !== "") {
-    $sql .= " WHERE nom LIKE :q OR code_barres LIKE :q";
-    $params[":q"] = "%" . $q . "%";
+if ($q !== '') {
+    $sql .= ' WHERE nom LIKE :q OR code_barres LIKE :q';
+    $params[':q'] = '%' . $q . '%';
 }
-$sql .= " ORDER BY nom ASC";
+$sql .= ' ORDER BY nom ASC';
 
 $stmtList = $pdo->prepare($sql);
 $stmtList->execute($params);
 $produits = $stmtList->fetchAll();
 
-renderHead("Produits");
-renderNav("produits");
+renderHead('Produits');
+renderNav('produits');
 ?>
 <main class="shell">
   <div class="ph">
@@ -77,10 +95,10 @@ renderNav("produits");
     </div>
   </div>
 
-  <?php if ($feedback !== ""): ?>
+  <?php if ($feedback !== ''): ?>
     <div class="msg-bar"><?= htmlspecialchars($feedback) ?></div>
   <?php endif; ?>
-  <?php if ($error !== ""): ?>
+  <?php if ($error !== ''): ?>
     <div class="msg-bar" style="border-color:var(--danger);color:var(--danger)"><?= htmlspecialchars($error) ?></div>
   <?php endif; ?>
 
@@ -99,7 +117,7 @@ renderNav("produits");
         </div>
         <div class="field">
           <label for="seuil_alerte">Seuil d'alerte</label>
-          <input type="number" id="seuil_alerte" name="seuil_alerte" class="inp" min="0" value="5">
+          <input type="number" step="0.01" id="seuil_alerte" name="seuil_alerte" class="inp" min="0" value="5">
         </div>
       </div>
       <div class="meta" style="padding:0 0 14px;border:0;">
@@ -113,7 +131,7 @@ renderNav("produits");
         </div>
         <div class="field">
           <label for="quantite_stock">Stock initial</label>
-          <input type="number" min="0" id="quantite_stock" name="quantite_stock" class="inp" value="0" required>
+          <input type="number" step="0.01" min="0" id="quantite_stock" name="quantite_stock" class="inp" value="0" required>
         </div>
       </div>
       <button type="submit" class="btn primary">Enregistrer le produit</button>
@@ -124,7 +142,7 @@ renderNav("produits");
     <form method="GET" style="padding:14px;border-bottom:1.5px solid var(--ink);display:flex;gap:10px;flex-wrap:wrap;">
       <input type="text" name="q" class="inp" style="max-width:340px" placeholder="Rechercher par nom ou code-barres…" value="<?= htmlspecialchars($q) ?>">
       <button type="submit" class="btn">Filtrer</button>
-      <?php if ($q !== ""): ?>
+      <?php if ($q !== ''): ?>
         <a href="produits.php" class="btn ghost">Réinitialiser</a>
       <?php endif; ?>
     </form>
@@ -146,21 +164,21 @@ renderNav("produits");
         <tbody>
           <?php foreach ($produits as $p): ?>
             <?php
-              $qte = (int) $p["quantite_stock"];
-              $seuil = (int) $p["seuil_alerte"];
-              $etat = $qte <= 0 ? "out" : ($qte <= $seuil ? "low" : "ok");
-              $labelEtat = $qte <= 0 ? "Rupture" : ($qte <= $seuil ? "Faible" : "En stock");
+              $qte = round((float) $p['quantite_stock'], 2);
+              $seuil = round((float) $p['seuil_alerte'], 2);
+              $etat = $qte <= 0 ? 'out' : ($qte <= $seuil ? 'low' : 'ok');
+              $labelEtat = $qte <= 0 ? 'Rupture' : ($qte <= $seuil ? 'Faible' : 'En stock');
             ?>
             <tr>
-              <td class="mono"><?= htmlspecialchars($p["code_barres"] ?? "—") ?></td>
-              <td><strong><?= htmlspecialchars($p["nom"]) ?></strong></td>
-              <td class="num"><?= number_format((float) $p["prix_achat_actuel"], 2) ?> DH</td>
-              <td class="num"><strong><?= number_format((float) $p["prix_vente"], 2) ?> DH</strong></td>
-              <td><span class="badge <?= $etat ?>"><?= $labelEtat ?> · <?= $qte ?></span></td>
+              <td class="mono"><?= htmlspecialchars($p['code_barres'] ?? '—') ?></td>
+              <td><strong><?= htmlspecialchars($p['nom']) ?></strong></td>
+              <td class="num"><?= number_format((float) $p['prix_achat_actuel'], 2) ?> DH</td>
+              <td class="num"><strong><?= number_format((float) $p['prix_vente'], 2) ?> DH</strong></td>
+              <td><span class="badge <?= $etat ?>"><?= $labelEtat ?> · <?= formatQuantite($qte) ?></span></td>
               <td class="num">
                 <form method="POST" style="display:inline;" onsubmit="return confirm('Supprimer ce produit ?');">
                   <input type="hidden" name="action" value="delete">
-                  <input type="hidden" name="id" value="<?= (int) $p["id"] ?>">
+                  <input type="hidden" name="id" value="<?= (int) $p['id'] ?>">
                   <button type="submit" class="btn sm ghost">Supprimer</button>
                 </form>
               </td>

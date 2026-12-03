@@ -206,17 +206,19 @@ function renderHead(string $title): void
 function renderNav(string $active): void
 {
     $items = [
-        "caisse" => ["caisse.php", "Caisse"],
-        "dashboard" => ["dashboard.php", "Tableau de bord"],
-        "produits" => ["produits.php", "Produits"],
-        "achats" => ["achats.php", "Entrées stock"],
+        'caisse'       => ['caisse.php', 'Caisse'],
+        'ventes'       => ['ventes.php', 'Ventes'],
+        'dashboard'    => ['dashboard.php', 'Tableau de bord'],
+        'produits'     => ['produits.php', 'Produits'],
+        'achats'       => ['achats.php', 'Entrées stock'],
+        'fournisseurs' => ['fournisseurs.php', 'Fournisseurs'],
     ];
     ?>
   <header class="topbar">
     <a class="logo" href="caisse.php"><b>DR</b><span>Droguerie</span></a>
     <nav class="nav" aria-label="Navigation principale">
       <?php foreach ($items as $key => [$href, $label]): ?>
-        <a href="<?= htmlspecialchars($href) ?>" class="<?= $active === $key ? "active" : "" ?>">
+        <a href="<?= htmlspecialchars($href) ?>" class="<?= $active === $key ? 'active' : '' ?>">
           <?= htmlspecialchars($label) ?>
         </a>
       <?php endforeach; ?>

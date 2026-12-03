@@ -1,29 +1,48 @@
 <?php
-require_once __DIR__ . "/config/db.php";
-require_once __DIR__ . "/includes/layout.php";
+require_once __DIR__ . '/config/db.php';
+require_once __DIR__ . '/includes/layout.php';
 
 $produits = $pdo->query(
-    "SELECT id, nom, code_barres, prix_achat_actuel, quantite_stock
+    'SELECT id, nom, code_barres, prix_achat_actuel, quantite_stock
      FROM produits
-     ORDER BY nom ASC"
+     ORDER BY nom ASC'
 )->fetchAll();
 
-$preselectId = isset($_GET["produit_id"]) ? (int) $_GET["produit_id"] : 0;
+$fournisseurs = $pdo->query(
+    'SELECT id, nom FROM fournisseurs ORDER BY nom ASC'
+)->fetchAll();
 
-renderHead("Entrées stock");
-renderNav("achats");
+$preselectId = isset($_GET['produit_id']) ? (int) $_GET['produit_id'] : 0;
+
+renderHead('Entrées stock');
+renderNav('achats');
 ?>
 <main class="shell">
   <div class="ph">
     <div>
       <h1>Entrées de stock (Achats)</h1>
-      <p>Ajoutez les quantités reçues : le stock et le dernier prix d'achat sont mis à jour automatiquement.</p>
+      <p>Ajoutez les quantités reçues (unités, mètres, kg) : le stock et le dernier prix d'achat sont mis à jour automatiquement.</p>
     </div>
   </div>
 
   <p id="achatMessage" class="msg-bar" role="status">Ajoutez une ou plusieurs lignes puis enregistrez l'entrée de stock.</p>
 
   <section class="card">
+    <div style="padding:14px 16px;border-bottom:1.5px solid var(--ink);display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end;">
+      <div class="field" style="min-width:260px;flex:1;max-width:380px;">
+        <label for="fournisseurSelect">Fournisseur (optionnel)</label>
+        <select id="fournisseurSelect" class="inp">
+          <option value="">— Sans fournisseur —</option>
+          <?php foreach ($fournisseurs as $f): ?>
+            <option value="<?= (int) $f['id'] ?>"><?= htmlspecialchars($f['nom']) ?></option>
+          <?php endforeach; ?>
+        </select>
+      </div>
+      <?php if (count($fournisseurs) === 0): ?>
+        <a href="fournisseurs.php" class="btn sm ghost">+ Ajouter un fournisseur</a>
+      <?php endif; ?>
+    </div>
+
     <div style="overflow-x:auto;">
       <table>
         <thead>
@@ -59,6 +78,7 @@ renderNav("achats");
   const CATALOGUE = <?= json_encode($produits, JSON_UNESCAPED_UNICODE) ?>;
   const PRESELECT_ID = <?= $preselectId ?>;
 
+  const fournisseurSelect = document.getElementById("fournisseurSelect");
   const lignesBody = document.getElementById("lignesBody");
   const ajouterLigneBtn = document.getElementById("ajouterLigneBtn");
   const enregistrerAchatBtn = document.getElementById("enregistrerAchatBtn");
@@ -67,13 +87,17 @@ renderNav("achats");
 
   let lignes = [];
 
+  function arrondir2(val) {
+    return Math.round((Number(val) || 0) * 100) / 100;
+  }
+
   function creerLigneInitiale(produitId = 0) {
     const prod = CATALOGUE.find(p => Number(p.id) === Number(produitId)) || CATALOGUE[0];
     if (!prod) return null;
     return {
       produit_id: Number(prod.id),
       quantite: 1,
-      prix_achat_unitaire: parseFloat(prod.prix_achat_actuel) || 0
+      prix_achat_unitaire: arrondir2(prod.prix_achat_actuel)
     };
   }
 
@@ -88,18 +112,20 @@ renderNav("achats");
     let total = 0;
 
     lignes.forEach((l, idx) => {
-      const sousTotal = (parseInt(l.quantite, 10) || 0) * (parseFloat(l.prix_achat_unitaire) || 0);
-      total += sousTotal;
+      const qte = arrondir2(l.quantite);
+      const prix = arrondir2(l.prix_achat_unitaire);
+      const sousTotal = arrondir2(qte * prix);
+      total = arrondir2(total + sousTotal);
 
       const optionsHtml = CATALOGUE.map(p =>
-        `<option value="${p.id}" ${Number(p.id) === Number(l.produit_id) ? "selected" : ""}>${p.nom} (Stock: ${p.quantite_stock})</option>`
+        `<option value="${p.id}" ${Number(p.id) === Number(l.produit_id) ? "selected" : ""}>${p.nom} (Stock: ${arrondir2(p.quantite_stock).toFixed(2)})</option>`
       ).join("");
 
       const tr = document.createElement("tr");
       tr.innerHTML = `
         <td><select class="inp" onchange="changerProduit(${idx}, this.value)">${optionsHtml}</select></td>
-        <td><input type="number" min="1" class="inp" style="max-width:120px" value="${l.quantite}" onchange="changerChamp(${idx}, 'quantite', this.value)"></td>
-        <td><input type="number" step="0.01" min="0" class="inp" style="max-width:140px" value="${l.prix_achat_unitaire}" onchange="changerChamp(${idx}, 'prix_achat_unitaire', this.value)"></td>
+        <td><input type="number" step="0.01" min="0.01" class="inp" style="max-width:120px" value="${qte}" onchange="changerChamp(${idx}, 'quantite', this.value)"></td>
+        <td><input type="number" step="0.01" min="0" class="inp" style="max-width:140px" value="${prix}" onchange="changerChamp(${idx}, 'prix_achat_unitaire', this.value)"></td>
         <td class="num"><strong>${sousTotal.toFixed(2)} DH</strong></td>
         <td class="num"><button type="button" class="btn sm ghost" onclick="supprimerLigne(${idx})">Supprimer</button></td>
       `;
@@ -113,16 +139,18 @@ renderNav("achats");
     const prod = CATALOGUE.find(p => Number(p.id) === Number(newId));
     lignes[idx].produit_id = Number(newId);
     if (prod) {
-      lignes[idx].prix_achat_unitaire = parseFloat(prod.prix_achat_actuel) || 0;
+      lignes[idx].prix_achat_unitaire = arrondir2(prod.prix_achat_actuel);
     }
     renderLignes();
   }
 
   function changerChamp(idx, champ, val) {
     if (champ === "quantite") {
-      lignes[idx].quantite = Math.max(1, parseInt(val, 10) || 1);
+      const parsed = arrondir2(val);
+      lignes[idx].quantite = parsed > 0 ? parsed : 0.01;
     } else {
-      lignes[idx].prix_achat_unitaire = Math.max(0, parseFloat(val) || 0);
+      const parsed = arrondir2(val);
+      lignes[idx].prix_achat_unitaire = parsed >= 0 ? parsed : 0;
     }
     renderLignes();
   }
@@ -146,11 +174,16 @@ renderNav("achats");
       return;
     }
 
+    const fournisseurVal = fournisseurSelect.value ? Number(fournisseurSelect.value) : null;
+
     try {
       const res = await fetch("ajouter_achat.php", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ articles: lignes })
+        body: JSON.stringify({
+          fournisseur_id: fournisseurVal,
+          articles: lignes
+        })
       });
       const data = await res.json();
 
@@ -159,7 +192,7 @@ renderNav("achats");
         return;
       }
 
-      achatMessageEl.textContent = `Entrée de stock #${data.achat_id} enregistrée | Total : ${data.total_achat} DH`;
+      achatMessageEl.textContent = `Entrée de stock #${data.achat_id} enregistrée | Total : ${Number(data.total_achat).toFixed(2)} DH`;
       const premiereLigne = creerLigneInitiale();
       lignes = premiereLigne ? [premiereLigne] : [];
       renderLignes();

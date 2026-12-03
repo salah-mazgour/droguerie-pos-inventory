@@ -1,24 +1,34 @@
 <?php
-require_once __DIR__ . "/config/db.php";
-require_once __DIR__ . "/includes/layout.php";
+require_once __DIR__ . '/config/db.php';
+require_once __DIR__ . '/includes/layout.php';
+
+function formatQteDashboard(float $qte): string
+{
+    $arrondi = round($qte, 2);
+    return fmod($arrondi, 1.0) === 0.0
+        ? (string) (int) $arrondi
+        : number_format($arrondi, 2, '.', '');
+}
 
 try {
     $sqlJour = "SELECT
                     COALESCE(SUM(total_vente), 0) AS total_ventes,
                     COALESCE(SUM(benefice_total), 0) AS benefice_total
                 FROM ventes
-                WHERE DATE(date_vente) = CURDATE()";
+                WHERE statut = 'validee'
+                  AND DATE(date_vente) = CURDATE()";
     $statsJour = $pdo->query($sqlJour)->fetch();
 
     $sqlMois = "SELECT
                     COALESCE(SUM(total_vente), 0) AS total_ventes,
                     COALESCE(SUM(benefice_total), 0) AS benefice_total
                 FROM ventes
-                WHERE YEAR(date_vente) = YEAR(CURDATE())
+                WHERE statut = 'validee'
+                  AND YEAR(date_vente) = YEAR(CURDATE())
                   AND MONTH(date_vente) = MONTH(CURDATE())";
     $statsMois = $pdo->query($sqlMois)->fetch();
 
-    $sqlStockFaible = "SELECT
+    $sqlStockFaible = 'SELECT
                            id,
                            code_barres,
                            nom,
@@ -27,19 +37,21 @@ try {
                            prix_achat_actuel
                        FROM produits
                        WHERE quantite_stock <= seuil_alerte
-                       ORDER BY quantite_stock ASC, nom ASC";
+                       ORDER BY quantite_stock ASC, nom ASC';
     $produitsFaibles = $pdo->query($sqlStockFaible)->fetchAll();
 } catch (PDOException $e) {
-    die("Erreur base de données : " . htmlspecialchars($e->getMessage()));
+    error_log('Erreur dashboard : ' . $e->getMessage());
+    http_response_code(500);
+    die('Erreur base de données.');
 }
 
-$caJour = (float) $statsJour["total_ventes"];
-$profJour = (float) $statsJour["benefice_total"];
-$caMois = (float) $statsMois["total_ventes"];
-$profMois = (float) $statsMois["benefice_total"];
+$caJour = (float) ($statsJour['total_ventes'] ?? 0);
+$profJour = (float) ($statsJour['benefice_total'] ?? 0);
+$caMois = (float) ($statsMois['total_ventes'] ?? 0);
+$profMois = (float) ($statsMois['benefice_total'] ?? 0);
 
-renderHead("Tableau de bord");
-renderNav("dashboard");
+renderHead('Tableau de bord');
+renderNav('dashboard');
 ?>
 <main class="shell">
   <div class="ph">
@@ -96,18 +108,18 @@ renderNav("dashboard");
         <tbody>
           <?php foreach ($produitsFaibles as $p): ?>
             <?php
-              $qte = (int) $p["quantite_stock"];
-              $seuil = (int) $p["seuil_alerte"];
-              $etat = $qte <= 0 ? "out" : "low";
-              $labelEtat = $qte <= 0 ? "Rupture" : "Faible";
+              $qte = round((float) $p['quantite_stock'], 2);
+              $seuil = round((float) $p['seuil_alerte'], 2);
+              $etat = $qte <= 0 ? 'out' : 'low';
+              $labelEtat = $qte <= 0 ? 'Rupture' : 'Faible';
             ?>
-            <tr class="<?= $qte <= 0 ? "crit" : "" ?>">
-              <td class="mono"><?= htmlspecialchars($p["code_barres"] ?? "Sans code") ?></td>
-              <td><strong><?= htmlspecialchars($p["nom"]) ?></strong></td>
-              <td><span class="badge <?= $etat ?>"><?= $labelEtat ?> · <?= $qte ?></span></td>
-              <td class="num"><?= $seuil ?></td>
-              <td class="num"><?= number_format((float) $p["prix_achat_actuel"], 2) ?> DH</td>
-              <td class="num"><a href="achats.php?produit_id=<?= (int) $p["id"] ?>" class="btn sm">Réapprovisionner →</a></td>
+            <tr class="<?= $qte <= 0 ? 'crit' : '' ?>">
+              <td class="mono"><?= htmlspecialchars($p['code_barres'] ?? 'Sans code') ?></td>
+              <td><strong><?= htmlspecialchars($p['nom']) ?></strong></td>
+              <td><span class="badge <?= $etat ?>"><?= $labelEtat ?> · <?= formatQteDashboard($qte) ?></span></td>
+              <td class="num"><?= formatQteDashboard($seuil) ?></td>
+              <td class="num"><?= number_format((float) $p['prix_achat_actuel'], 2) ?> DH</td>
+              <td class="num"><a href="achats.php?produit_id=<?= (int) $p['id'] ?>" class="btn sm">Réapprovisionner →</a></td>
             </tr>
           <?php endforeach; ?>
         </tbody>
